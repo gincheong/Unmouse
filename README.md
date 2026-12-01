@@ -2,6 +2,12 @@
 
 A macOS app for clicking buttons and links with the keyboard only. Press a shortcut and every clickable element gets a label. Type a label to click that element.
 
+<p align="center">
+  <img src="docs/screenshot-plain.png" width="230" alt="Calculator before click mode is turned on">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshot-click.png" width="230" alt="Click mode labels on the buttons of Calculator">
+</p>
+
 Label input is matched by key code, not by character. It works without switching the input source, even while a Korean or third-party input method is active.
 
 ## Features
