@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 - 2026-12-11
+
+### Fixed
+
+- Click mode shows labels on the options of web list boxes and on the controls inside them. Items of custom dropdowns and the workspace cards in the Orca sidebar were skipped.
+
 ## 0.5.0 - 2026-11-27
 
 ### Added
