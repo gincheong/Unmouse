@@ -34,7 +34,7 @@ final class AXScanner {
     ]
     private static let attributes = [
         "AXRole", "AXPosition", "AXSize", "AXChildren", "AXVisibleRows", "AXEnabled", "AXSelected",
-        "AXDOMClassList",
+        "AXDOMClassList", "AXSubrole",
     ] as CFArray
 
     private let mode: Mode
@@ -157,14 +157,16 @@ final class AXScanner {
         return result
     }
 
-    private func visit(_ element: AXUIElement, clip: CGRect, insideTarget: Bool, inWeb: Bool, depth: Int) {
+    private func visit(
+        _ element: AXUIElement, clip: CGRect, insideTarget: Bool, inWeb: Bool, inListBox: Bool = false, depth: Int
+    ) {
         guard depth < 80, visited < 20_000, Date() < deadline else { return }
         visited += 1
 
         var rawValues: CFArray?
         let error = AXUIElementCopyMultipleAttributeValues(
             element, Self.attributes, AXCopyMultipleAttributeOptions(rawValue: 0), &rawValues)
-        guard error == .success, let values = rawValues as? [AnyObject], values.count == 8 else { return }
+        guard error == .success, let values = rawValues as? [AnyObject], values.count == 9 else { return }
 
         let role = values[0] as? String ?? ""
         var children = values[3] as? [AXUIElement] ?? []
@@ -221,8 +223,11 @@ final class AXScanner {
             } else if !insideTarget, Self.pressCheckedRoles.contains(role) {
                 if !inWeb {
                     clickable = hasPressAction(element)
-                } else if role != "AXStaticText" {
-                    // WebKit은 클릭 가능한 요소 안의 텍스트에도 AXPress를 보고해서 텍스트는 검사하지 않는다.
+                } else if role == "AXStaticText" {
+                    // Chromium과 WebKit은 listbox의 option을 AXStaticText로 보고한다.
+                    // WebKit은 클릭 가능한 요소 안의 텍스트에도 AXPress를 보고해서 AXPress는 검사하지 않는다.
+                    clickable = inListBox
+                } else {
                     clickable = isWebClickable(
                         element, role: role, classes: values[7] as? [String] ?? [], frame: full, children: children)
                     if clickable { wrapperIndex = targets.count }
@@ -233,15 +238,19 @@ final class AXScanner {
 
         // CodeMirror 같은 웹 편집기는 본문 전체가 AXTextArea 하나이고 링크가 그 안에 들어 있다.
         let webEditor = inWeb && role == "AXTextArea"
-        if Self.leafRoles.contains(role), !webEditor { return }
+        // option은 AXStaticText로 보고되지만 안에 버튼 같은 컨트롤이 들어 있을 수 있다.
+        let webText = inWeb && role == "AXStaticText"
+        if Self.leafRoles.contains(role), !webEditor, !webText { return }
         // 닫힌 메뉴의 항목도 트리에는 들어 있어서, 열려 있는 메뉴만 내려간다.
         if role == "AXMenuBarItem" && !selected { return }
 
         let childInWeb = inWeb || role == "AXWebArea"
+        // ul, ol, dl도 AXList로 보고되지만 listbox와 달리 하위 역할이 있다.
+        let childInListBox = inListBox || (inWeb && role == "AXList" && (values[8] as? String ?? "").isEmpty)
         for child in children {
             visit(
                 child, clip: clip, insideTarget: insideTarget || (clickable && !webEditor), inWeb: childInWeb,
-                depth: depth + 1)
+                inListBox: childInListBox, depth: depth + 1)
         }
         // label 안의 체크박스처럼 안쪽에 실제 컨트롤이 있으면 감싸는 요소는 같은 동작의 중복 대상이다.
         if let wrapperIndex, targets.count > wrapperIndex + 1 { targets.remove(at: wrapperIndex) }
